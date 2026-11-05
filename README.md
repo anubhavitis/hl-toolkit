@@ -4,10 +4,13 @@ Buy Hyperliquid request credits (`reserveRequestWeight`) for a signer wallet. Ma
 
 ## Run
 
+Requires [Bun](https://bun.sh). No Node needed.
+
 ```
 anvil --chain-id 1337 --port 8545   # HL L1 sigs need domain chainId 1337; MetaMask must be on that chain
 bun install
-bun dev
+bun dev          # vite dev server on Bun runtime
+bun run build    # typecheck + build to dist/
 ```
 
 ## Use
