@@ -1,11 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import {
-  createWalletClient,
-  custom,
-  isAddress,
-  type Address,
-  type WalletClient,
-} from "viem";
+import { isAddress, type Address } from "viem";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -22,7 +16,8 @@ import {
   moveSpotToPerps,
   reserveRequestWeight,
 } from "@/lib/hl";
-import { useInjectedWallets } from "@/lib/wallets";
+import { useWallet } from "@/lib/wallet-context";
+import { Navbar } from "@/components/navbar";
 import {
   RateLimitCheck,
   RateLimitStats,
@@ -37,8 +32,7 @@ declare global {
 }
 
 export default function App() {
-  const [wallet, setWallet] = useState<WalletClient>();
-  const [account, setAccount] = useState<Address>();
+  const { wallet, account, error, setDialogOpen } = useWallet();
   const [target, setTarget] = useState<string>(DEFAULT_TARGET);
   const [usd, setUsd] = useState("10");
   const [perps, setPerps] = useState<string>();
@@ -46,7 +40,6 @@ export default function App() {
   const [limit, setLimit] = useState<RateLimit>();
   const [busy, setBusy] = useState(false);
   const [log, setLog] = useState<string[]>([]);
-  const wallets = useInjectedWallets();
 
   const weight = Math.floor(Number(usd) / USDC_PER_REQUEST);
   const append = (line: string) =>
@@ -74,6 +67,14 @@ export default function App() {
   }, [account, target, validTarget]);
 
   useEffect(() => {
+    if (error) append(error);
+  }, [error]);
+
+  useEffect(() => {
+    if (account) append(`connected ${account}`);
+  }, [account]);
+
+  useEffect(() => {
     refresh().catch((e) => append(`refresh failed: ${e.message}`));
   }, [refresh]);
 
@@ -90,23 +91,14 @@ export default function App() {
     }
   };
 
-  const connect = (provider: any, name: string) =>
-    run(`connect ${name}`, async () => {
-      if (!provider) throw new Error("no injected wallet");
-      const client = createWalletClient({ transport: custom(provider) });
-      const [addr] = await client.requestAddresses();
-      setWallet(client);
-      setAccount(addr);
-      return addr;
-    });
-
   const buy = () =>
     run(`reserve ${weight} requests`, () =>
       reserveRequestWeight(wallet!, account!, weight, target as Address),
     );
 
   return (
-    <div className="mx-auto max-w-xl p-6 space-y-4 text-sm">
+    <div className="mx-auto max-w-xl p-6 pt-20 space-y-4 text-sm">
+      <Navbar />
       <RateLimitCheck />
 
       <Card>
@@ -132,28 +124,7 @@ export default function App() {
         </CardHeader>
         <CardContent className="space-y-3">
           {!account ? (
-            <div className="flex flex-wrap gap-2">
-              {wallets.length === 0 ? (
-                <Button
-                  disabled={busy}
-                  onClick={() => connect(window.ethereum, "injected")}
-                >
-                  Connect wallet
-                </Button>
-              ) : (
-                wallets.map((w) => (
-                  <Button
-                    key={w.info.uuid}
-                    variant="outline"
-                    disabled={busy}
-                    onClick={() => connect(w.provider, w.info.name)}
-                  >
-                    <img src={w.info.icon} alt="" className="mr-2 h-4 w-4" />
-                    {w.info.name}
-                  </Button>
-                ))
-              )}
-            </div>
+            <Button onClick={() => setDialogOpen(true)}>Connect Wallet</Button>
           ) : (
             <>
               <div className="font-mono">
@@ -166,11 +137,11 @@ export default function App() {
                   value={usd}
                   onChange={(e) => setUsd(e.target.value)}
                 />
-                <span className="text-neutral-500">
+                <span className="text-muted-foreground">
                   = {weight.toLocaleString()} requests
                 </span>
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <Button
                   variant="outline"
                   disabled={busy}
@@ -192,7 +163,7 @@ export default function App() {
       </Card>
 
       {log.length > 0 && (
-        <pre className="whitespace-pre-wrap break-all rounded-md bg-neutral-100 p-3 text-xs">
+        <pre className="whitespace-pre-wrap break-all rounded-md bg-muted p-3 text-xs">
           {log.join("\n")}
         </pre>
       )}

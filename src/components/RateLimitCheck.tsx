@@ -67,7 +67,7 @@ export function RateLimitCheck() {
             Check
           </Button>
         </div>
-        {error && <div className="text-red-600">{error}</div>}
+        {error && <div className="text-destructive">{error}</div>}
         {limit && <RateLimitStats limit={limit} />}
       </CardContent>
     </Card>
