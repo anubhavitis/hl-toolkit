@@ -2,6 +2,8 @@
 
 Buy Hyperliquid request credits (`reserveRequestWeight`) for a signer wallet. Mainnet.
 
+Live: https://hl-toolkit.vercel.app
+
 ## Run
 
 Requires [Bun](https://bun.sh). No Node needed.
