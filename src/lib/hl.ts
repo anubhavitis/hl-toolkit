@@ -1,11 +1,14 @@
 import { encode } from "@msgpack/msgpack";
 import {
   concat,
+  getTypesForEIP712Domain,
   keccak256,
   parseSignature,
+  serializeTypedData,
   toHex,
   type Address,
   type Hex,
+  type TypedDataDefinition,
   type WalletClient,
 } from "viem";
 
@@ -97,6 +100,37 @@ function l1Hash(action: object, nonce: number): Hex {
   return keccak256(concat([encode(action), n, new Uint8Array([0])]));
 }
 
+// TEMPORARY: Rainbow's in-app browser rejects v4 typed data whose chainId isn't the
+// active chain (-32600 "Chain Id mismatch"), and it can't switch to 1337. It accepts
+// the same payload, with the same prompt, via the legacy eth_signTypedData.
+// To remove: delete this and call wallet.signTypedData directly.
+async function signL1(
+  wallet: WalletClient,
+  args: TypedDataDefinition & { account: Address },
+): Promise<Hex> {
+  try {
+    return await wallet.signTypedData(args);
+  } catch (e: any) {
+    if (e?.code !== -32600 || e?.details !== "Chain Id mismatch") throw e;
+    const { account, domain, types, primaryType, message } = args;
+    const data = serializeTypedData({
+      domain,
+      types: { EIP712Domain: getTypesForEIP712Domain({ domain }), ...types },
+      primaryType,
+      message,
+    });
+    // No retries: viem would re-open the prompt after the user rejects it in Rainbow.
+    return wallet.request<{
+      Method: "eth_signTypedData";
+      Parameters: [Address, string];
+      ReturnType: Hex;
+    }>(
+      { method: "eth_signTypedData", params: [account, data] },
+      { retryCount: 0 },
+    );
+  }
+}
+
 export async function reserveRequestWeight(
   wallet: WalletClient,
   account: Address,
@@ -109,7 +143,7 @@ export async function reserveRequestWeight(
     weight,
     destination: destination.toLowerCase(),
   };
-  const sig = await wallet.signTypedData({
+  const sig = await signL1(wallet, {
     account,
     domain: {
       name: "Exchange",
