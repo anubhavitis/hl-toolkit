@@ -109,50 +109,22 @@ export async function reserveRequestWeight(
     weight,
     destination: destination.toLowerCase(),
   };
-  const sig = await onL1SigningChain(wallet, () =>
-    wallet.signTypedData({
-      account,
-      domain: {
-        name: "Exchange",
-        version: "1",
-        chainId: 1337,
-        verifyingContract: ZERO,
-      },
-      types: {
-        Agent: [
-          { name: "source", type: "string" },
-          { name: "connectionId", type: "bytes32" },
-        ],
-      },
-      primaryType: "Agent",
-      message: { source: "a", connectionId: l1Hash(action, nonce) },
-    }),
-  );
-  return exchange(action, nonce, split(sig));
-}
-
-// MetaMask only signs typed data whose domain chainId matches the active chain,
-// so switch to a local 1337 chain (anvil) for the signature and switch back.
-async function onL1SigningChain<T>(
-  wallet: WalletClient,
-  sign: () => Promise<T>,
-): Promise<T> {
-  const original = await wallet.getChainId();
-  await wallet.request({
-    method: "wallet_addEthereumChain",
-    params: [
-      {
-        chainId: "0x539",
-        chainName: "HL L1 signing (local)",
-        nativeCurrency: { name: "ETH", symbol: "ETH", decimals: 18 },
-        rpcUrls: ["http://127.0.0.1:8545"],
-      },
-    ],
+  const sig = await wallet.signTypedData({
+    account,
+    domain: {
+      name: "Exchange",
+      version: "1",
+      chainId: 1337,
+      verifyingContract: ZERO,
+    },
+    types: {
+      Agent: [
+        { name: "source", type: "string" },
+        { name: "connectionId", type: "bytes32" },
+      ],
+    },
+    primaryType: "Agent",
+    message: { source: "a", connectionId: l1Hash(action, nonce) },
   });
-  await wallet.switchChain({ id: 1337 });
-  try {
-    return await sign();
-  } finally {
-    await wallet.switchChain({ id: original }).catch(() => {});
-  }
+  return exchange(action, nonce, split(sig));
 }
