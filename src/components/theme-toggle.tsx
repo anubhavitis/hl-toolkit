@@ -10,8 +10,8 @@ export function ThemeToggle() {
   const Icon = icons[theme];
   const label = `Theme: ${theme}`;
   return (
-    <Button variant="ghost" size="icon" className="rounded-full" aria-label={label} title={label} onClick={() => setTheme(next[theme])}>
-      <Icon className="h-4 w-4" />
+    <Button variant="ghost" size="icon"  aria-label={label} title={label} onClick={() => setTheme(next[theme])}>
+      <Icon key={theme} className="h-4 w-4 animate-pop" />
     </Button>
   );
 }
