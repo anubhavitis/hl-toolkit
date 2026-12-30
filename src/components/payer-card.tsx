@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useConnectModal } from "@rainbow-me/rainbowkit";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { LoaderCircle } from "lucide-react";
+import { LoaderCircle, TriangleAlert } from "lucide-react";
 import { isAddress, type Address } from "viem";
 import { useAccount } from "wagmi";
-import { Tone } from "@/components/activity";
 import { AddNetworkDialog } from "@/components/add-network-dialog";
 import { AmountBar } from "@/components/amount-bar";
+import { Stepper } from "@/components/stepper";
 import { Button } from "@/components/ui/button";
 import {
   AccountMode,
@@ -17,9 +17,11 @@ import {
   spendable,
   type AccountState,
 } from "@/lib/account";
+import { forgetReturn, mustReturnToUnified, returnToUnified, switchToManual } from "@/lib/account-switch";
 import { fromMicro, quote } from "@/lib/amounts";
 import { AppError, describeError } from "@/lib/errors";
 import { needsChainRestore, restoreChain, type Provider } from "@/lib/l1-signing";
+import { StepKind, begin, plan, settle, type Progress, type Result } from "@/lib/progress";
 import {
   Outcome,
   clearPending,
@@ -32,6 +34,7 @@ import {
   type Purchase,
 } from "@/lib/purchase";
 
+const shortAddress = (address: string) => `${address.slice(0, 6)}…${address.slice(-4)}`.toUpperCase();
 const SECTION = "space-y-6";
 
 const BLOCKED: Partial<Record<AccountMode, string>> = {
@@ -59,22 +62,20 @@ function Balances({ state }: { state: AccountState }) {
   );
 }
 
-type Result = { text: string; tone: Tone };
-
 type PayerCardProps = {
   target: string;
   usd: string;
   onUsdChange: (usd: string) => void;
-  log: (text: string, tone?: Tone) => void;
 };
 
-export function PayerCard({ target, usd, onUsdChange, log }: PayerCardProps) {
+export function PayerCard({ target, usd, onUsdChange }: PayerCardProps) {
   const { address, connector, isConnected, chainId } = useAccount();
   const { openConnectModal } = useConnectModal();
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<Purchase>();
   const [canRestore, setCanRestore] = useState(false);
+  const [progress, setProgress] = useState<Progress>();
   const [askNetwork, setAskNetwork] = useState(false);
   const answerNetwork = useRef<(ok: boolean) => void>();
 
@@ -89,7 +90,10 @@ export function PayerCard({ target, usd, onUsdChange, log }: PayerCardProps) {
     return (await connector.getProvider()) as Provider;
   };
 
-  useEffect(() => setPending(address && loadPending(address)), [address]);
+  useEffect(() => {
+    setPending(address && loadPending(address));
+    setProgress(undefined);
+  }, [address]);
 
   useEffect(() => {
     let current = true;
@@ -104,6 +108,11 @@ export function PayerCard({ target, usd, onUsdChange, log }: PayerCardProps) {
     };
   }, [connector, isConnected, chainId, busy]);
 
+  const mode = account.data?.mode;
+  useEffect(() => {
+    if (address && !busy && !account.isError && mode === AccountMode.Unified) forgetReturn(address);
+  }, [address, busy, account.isError, mode]);
+
   const confirmAddNetwork = () =>
     new Promise<boolean>((resolve) => {
       answerNetwork.current = resolve;
@@ -115,13 +124,16 @@ export function PayerCard({ target, usd, onUsdChange, log }: PayerCardProps) {
     answerNetwork.current?.(ok);
   };
 
+  const start = (kind: StepKind, needsWallet = true) => setProgress((p) => p && begin(p, kind, needsWallet));
+  const report = (result: Result) => setProgress((p) => settle(p ?? plan([]), result));
+
   const run = async (label: string, action: () => Promise<Result>) => {
     setBusy(true);
+    setProgress(undefined);
     try {
-      const { text, tone } = await exclusively(action);
-      log(text, tone);
+      report(await exclusively(action));
     } catch (error) {
-      log(`${label} failed: ${describeError(error)}`, Tone.Error);
+      report({ ok: false, text: `${label} failed: ${describeError(error)}` });
     } finally {
       setPending(address && loadPending(address));
       await queryClient.invalidateQueries();
@@ -132,12 +144,45 @@ export function PayerCard({ target, usd, onUsdChange, log }: PayerCardProps) {
   const submit = async (purchase: Purchase, isResend = false): Promise<Result> => {
     const { weight, destination } = purchase.request.action;
     if ((await submitPurchase(purchase, isResend)) === Outcome.Bought)
-      return { text: `Bought ${weight.toLocaleString()} requests for ${destination}.`, tone: Tone.Success };
+      return { ok: true, text: `Bought ${weight.toLocaleString()} requests for ${shortAddress(destination)}.` };
     return {
+      ok: false,
       text: "Hyperliquid did not confirm the purchase. Use Check again before buying more.",
-      tone: Tone.Error,
     };
   };
+
+  const switchBack = async (provider: Provider, owner: Address): Promise<Result> => {
+    start(StepKind.ToUnified);
+    try {
+      await returnToUnified(provider, owner);
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, text: `Your account is still manual: ${describeError(error)}` };
+    }
+  };
+
+  // Whatever happened to the purchase, an account we made manual goes back to unified.
+  // An unconfirmed purchase waits, since it still needs the perps balance.
+  const thenSwitchBack = async (label: string, provider: Provider, owner: Address, action: () => Promise<Result>) => {
+    const needed = () => mustReturnToUnified(owner) && !loadPending(owner);
+    let result: Result;
+    try {
+      result = await action();
+    } catch (error) {
+      if (!needed()) throw error;
+      result = { ok: false, text: `${label} failed: ${describeError(error)}` };
+    }
+    if (!needed()) return result;
+    report(result);
+    return switchBack(provider, owner);
+  };
+
+  const checkAgain = (purchase: Purchase) =>
+    run("Check", async () => {
+      setProgress(plan(mustReturnToUnified(purchase.owner) ? [StepKind.Buy, StepKind.ToUnified] : [StepKind.Buy]));
+      start(StepKind.Buy, false);
+      return thenSwitchBack("Check", await getProvider(), purchase.owner, () => submit(purchase, true));
+    });
 
   const { credits, cost } = quote(usd);
   const state = account.data;
@@ -153,17 +198,39 @@ export function PayerCard({ target, usd, onUsdChange, log }: PayerCardProps) {
       if (!targetExists) throw new AppError("The target address has no Hyperliquid account.");
       if (BLOCKED[fresh.mode]) throw new AppError(BLOCKED[fresh.mode]!);
 
-      const funding = planFunding(fresh, cost);
-      if (funding.kind === FundingKind.Short) throw new AppError("Not enough USDC in this account.");
-      if (funding.kind === FundingKind.Move) {
-        log(`Moving $${fromMicro(funding.amount)} from spot to perps. Confirm in your wallet.`);
-        await moveToPerps(provider, owner, funding.amount);
-      }
+      if (spendable(fresh) < cost) throw new AppError("Not enough USDC in this account.");
 
-      log("Confirm the purchase in your wallet.");
-      const purchase = await signPurchase(provider, owner, target as Address, credits, confirmAddNetwork);
-      savePending(purchase);
-      return submit(purchase);
+      const isUnified = fresh.mode === AccountMode.Unified;
+      const needsMove = isUnified || planFunding(fresh, cost).kind === FundingKind.Move;
+      setProgress(
+        plan([
+          ...(isUnified ? [StepKind.ToManual] : []),
+          ...(needsMove ? [StepKind.Move] : []),
+          StepKind.Buy,
+          ...(isUnified || mustReturnToUnified(owner) ? [StepKind.ToUnified] : []),
+        ]),
+      );
+
+      return thenSwitchBack("Buy", provider, owner, async () => {
+        let payer = fresh;
+        if (isUnified) {
+          start(StepKind.ToManual);
+          payer = await switchToManual(provider, owner);
+        }
+
+        const funding = planFunding(payer, cost);
+        if (funding.kind === FundingKind.Short) throw new AppError("Not enough USDC in this account.");
+        if (funding.kind === FundingKind.Move) {
+          start(StepKind.Move);
+          await moveToPerps(provider, owner, funding.amount);
+        }
+
+        start(StepKind.Buy);
+        const purchase = await signPurchase(provider, owner, target as Address, credits, confirmAddNetwork);
+        savePending(purchase);
+        start(StepKind.Buy, false);
+        return submit(purchase);
+      });
     });
 
   if (!isConnected || !address)
@@ -192,7 +259,7 @@ export function PayerCard({ target, usd, onUsdChange, log }: PayerCardProps) {
             Dismiss it only after checking the target's credits.
           </p>
           <div className="flex flex-wrap gap-2">
-            <Button disabled={busy} onClick={() => run("Check", () => submit(pending, true))}>
+            <Button disabled={busy} onClick={() => checkAgain(pending)}>
               Check again
             </Button>
             <Button
@@ -216,7 +283,36 @@ export function PayerCard({ target, usd, onUsdChange, log }: PayerCardProps) {
             </Button>
           </AmountBar>
           {short && <p className="animate-enter text-destructive">Not enough USDC in this account.</p>}
+          {mode === AccountMode.Unified && !busy && (
+            <div role="note" className="flex animate-enter gap-3 rounded-2xl bg-warning/10 p-4">
+              <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
+              <p>
+                Hyperliquid doesn't take this payment from unified accounts. When you buy, your account is switched to
+                manual, then back to unified once it's done. You'll confirm 4 times in your wallet. Close any open positions
+                and orders first.
+              </p>
+            </div>
+          )}
         </>
+      )}
+
+      {progress && <Stepper progress={progress} />}
+
+      {!busy && !pending && mode === AccountMode.Manual && mustReturnToUnified(address) && (
+        <div className="flex animate-enter flex-wrap items-center justify-between gap-2">
+          <span>Your account is still in manual mode.</span>
+          <Button
+            variant="outline"
+            onClick={() => 
+              run("Switch back", async () => {
+                setProgress(plan([StepKind.ToUnified]));
+                return switchBack(await getProvider(), address);
+              })
+            }
+          >
+            Switch back to unified
+          </Button>
+        </div>
       )}
 
       {canRestore && (
@@ -228,7 +324,7 @@ export function PayerCard({ target, usd, onUsdChange, log }: PayerCardProps) {
               getProvider()
                 .then(restoreChain)
                 .then(() => setCanRestore(false))
-                .catch((error) => log(`Switch back failed: ${describeError(error)}`, Tone.Error))
+                .catch((error) => report({ ok: false, text: `Switch back failed: ${describeError(error)}` }))
             }
           >
             Switch back

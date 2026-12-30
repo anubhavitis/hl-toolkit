@@ -1,7 +1,6 @@
-import { useCallback, useRef, useState } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { isAddress, type Address } from "viem";
-import { Activity, Tone, type Entry } from "@/components/activity";
 import { AddressInput } from "@/components/address-input";
 import { Navbar } from "@/components/navbar";
 import { PayerCard } from "@/components/payer-card";
@@ -14,18 +13,11 @@ import { fetchRateLimit } from "@/lib/rate-limit";
 export default function App() {
   const [target, setTarget] = useState<string>(DEFAULT_TARGET);
   const [usd, setUsd] = useState("10");
-  const [entries, setEntries] = useState<Entry[]>([]);
-  const nextId = useRef(0);
   const limit = useQuery({
     queryKey: ["rateLimit", target],
     queryFn: () => fetchRateLimit(target as Address),
     enabled: isAddress(target),
   });
-
-  const log = useCallback((text: string, tone = Tone.Info) => {
-    const entry = { id: nextId.current++, time: new Date().toLocaleTimeString(), text, tone };
-    setEntries((all) => [entry, ...all]);
-  }, []);
 
   return (
     <>
@@ -50,10 +42,8 @@ export default function App() {
               <RequestMeter limit={limit.data} loading={limit.isLoading} incoming={quote(usd).credits} />
             )}
           </div>
-          <PayerCard target={target} usd={usd} onUsdChange={setUsd} log={log} />
+          <PayerCard target={target} usd={usd} onUsdChange={setUsd} />
         </section>
-
-        {entries.length > 0 && <Activity entries={entries} />}
       </main>
     </>
   );

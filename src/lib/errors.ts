@@ -23,6 +23,10 @@ export const isRejection = (error: unknown) =>
   hasCode(error, 4001) || hasText(error, /user rejected|user denied|cancell?ed by the user/i);
 
 const FRIENDLY: [RegExp, string][] = [
+  [
+    /cannot disable unified account/i,
+    "Close your open positions and orders first. Hyperliquid can't switch a unified account while any are open.",
+  ],
   [/insufficient/i, "Not enough USDC in this account."],
   [/must deposit before performing actions/i, "This address has no Hyperliquid account. Deposit first."],
   [/too many cumulative requests/i, "This address is rate limited by Hyperliquid. Wait 10 seconds and try again."],

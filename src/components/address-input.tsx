@@ -37,7 +37,7 @@ export function AddressInput({ id, value, onChange }: AddressInputProps) {
         <Input
           ref={input}
           id={id}
-          className="min-w-0 flex-1 text-ellipsis border-0 font-mono text-base uppercase placeholder:normal-case text-foreground/65 focus:text-foreground/90"
+          className="min-w-0 flex-1 text-ellipsis border-0 font-mono text-base uppercase placeholder:normal-case text-foreground/75 focus:text-foreground/90 dark:text-foreground/65 dark:focus:text-foreground/90"
           placeholder="0x…"
           autoComplete="off"
           spellCheck={false}
