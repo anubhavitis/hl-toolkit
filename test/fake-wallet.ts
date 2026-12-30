@@ -26,7 +26,7 @@ export function fakeWallet(kind: Kind, options: Options = {}) {
       if (options.reject === method) throw rpcError(4001, "User rejected the request.");
       if (method === "wallet_switchEthereumChain") {
         const next = Number(args[0].chainId);
-        if (next === 1337 && !known) throw rpcError(4902, "Unrecognized chain ID");
+        if (next === 1337 && !known) throw rpcError(kind === Kind.Rabby ? -32603 : 4902, 'Unrecognized chain ID "0x539"');
         if (next !== 1337 && options.failSwitchBack) throw rpcError(-32603, "switch failed");
         chain = next;
         return null;

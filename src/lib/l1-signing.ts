@@ -1,5 +1,5 @@
 import { serializeTypedData, type Address, type Hex, type TypedDataDefinition } from "viem";
-import { AppError, errorChain, hasCode, hasText, isRejection } from "@/lib/errors";
+import { AppError, errorChain, hasText, isRejection } from "@/lib/errors";
 import { load, remove, save } from "@/lib/storage";
 
 export type Provider = { request(args: { method: string; params?: unknown }): Promise<unknown> };
@@ -41,7 +41,8 @@ async function enterL1Chain(provider: Provider, confirmAddNetwork: () => Promise
   try {
     await switchTo(provider, L1_CHAIN_ID);
   } catch (error) {
-    if (!hasCode(error, 4902)) throw error;
+    // Wallets disagree on the code for an unknown network (4902, or -32603 in Rabby).
+    if (isRejection(error)) throw error;
     if (!(await confirmAddNetwork())) throw new AppError("Cancelled. The signing network was not added.");
     await provider.request({
       method: "wallet_addEthereumChain",
