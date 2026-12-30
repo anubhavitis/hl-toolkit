@@ -2,7 +2,7 @@
 
 Buy Hyperliquid request credits (`reserveRequestWeight`) for a signer wallet. Mainnet.
 
-Live: https://hl-toolkit.vercel.app
+Live: https://hl-toolkit.anubhav.wtf
 
 ## Run
 
@@ -15,7 +15,16 @@ bun run test
 bun run build    # typecheck + build to dist/
 ```
 
-Copy `.env.example` to `.env.local` and set `VITE_WALLETCONNECT_PROJECT_ID` to connect Rainbow by QR. Set it in Vercel too.
+Copy `.env.example` to `.env.local` and set `VITE_WALLETCONNECT_PROJECT_ID` to connect Rainbow by QR. It is read at build time.
+
+## Deploy
+
+```
+bun run deploy   # builds and deploys to Cloudflare Workers
+```
+
+Serves https://hl-toolkit.anubhav.wtf. Wallets save the `/api/l1-rpc` address permanently, so keep that domain working. The old
+https://hl-toolkit.vercel.app must stay up for wallets that saved its address.
 
 ## Use
 
