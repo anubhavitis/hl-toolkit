@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { fromMicro, quote, toMicro } from "@/lib/amounts";
+import { fromMicro, isAmount, quote, stepAmount, toMicro } from "@/lib/amounts";
 
 test("quote keeps every credit the old float maths lost", () => {
   expect(quote("0.0215").credits).toBe(43);
@@ -21,4 +21,17 @@ test("micro conversion truncates and round-trips", () => {
   expect(fromMicro(500n)).toBe("0.0005");
   expect(fromMicro(1_500_000n)).toBe("1.5");
   expect(fromMicro(0n)).toBe("0");
+});
+
+test("the amount field takes only non-negative numbers", () => {
+  for (const ok of ["", "0", "10", "0.05", "1.", ".5"]) expect(isAmount(ok)).toBe(true);
+  for (const bad of ["-1", "1e3", "abc", "1.2.3", "$5", "1,000", "0.1234567", "12345678"]) expect(isAmount(bad)).toBe(false);
+});
+
+test("stepping moves by a dollar and stops at zero", () => {
+  expect(stepAmount("10", 1)).toBe("11");
+  expect(stepAmount("0.05", 1)).toBe("1.05");
+  expect(stepAmount("0.05", -1)).toBe("0");
+  expect(stepAmount("", -1)).toBe("0");
+  expect(stepAmount("9999999", 1)).toBe("9999999");
 });

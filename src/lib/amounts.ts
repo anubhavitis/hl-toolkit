@@ -20,3 +20,12 @@ export function quote(usd: string): { credits: number; cost: bigint } {
   const credits = micro > 0n ? micro / MICRO_PER_CREDIT : 0n;
   return { credits: Number(credits), cost: credits * MICRO_PER_CREDIT };
 }
+
+// What the amount field accepts while typing: digits and up to 6 decimals, never negative.
+export const isAmount = (text: string) => /^\d{0,7}(\.\d{0,6})?$/.test(text);
+
+export function stepAmount(usd: string, dollars: number): string {
+  const next = (toMicro(usd) ?? 0n) + BigInt(dollars) * 1_000_000n;
+  const text = fromMicro(next > 0n ? next : 0n);
+  return isAmount(text) ? text : usd;
+}

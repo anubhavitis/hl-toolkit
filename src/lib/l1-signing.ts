@@ -12,7 +12,7 @@ export enum SignMethod {
 export const L1_CHAIN_ID = "0x539";
 
 // Wallets keep the URL the network was first added with, so it must be permanent.
-const L1_RPC_URL = import.meta.env?.VITE_L1_RPC_URL || "https://hl-toolkit.vercel.app/api/l1-rpc";
+export const L1_RPC_URL = import.meta.env?.VITE_L1_RPC_URL || "https://hl-toolkit.vercel.app/api/l1-rpc";
 const RETURN_CHAIN_KEY = "l1-return-chain";
 
 export async function readChainId(provider: Provider): Promise<Hex> {

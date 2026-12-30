@@ -5,6 +5,7 @@
     "": {
       "name": "hl-topup",
       "dependencies": {
+        "@fontsource-variable/red-hat-display": "6.0.1",
         "@nktkas/hyperliquid": "0.33.3",
         "@radix-ui/react-dialog": "1.1.2",
         "@radix-ui/react-slot": "1.1.0",
@@ -139,6 +140,8 @@
     "@ethereumjs/tx": ["@ethereumjs/tx@4.2.0", "", { "dependencies": { "@ethereumjs/common": "^3.2.0", "@ethereumjs/rlp": "^4.0.1", "@ethereumjs/util": "^8.1.0", "ethereum-cryptography": "^2.0.0" } }, "sha512-1nc6VO4jtFd172BbSnTnDQVr9IYBFl1y4xPzZdtkrkKIncBCkdbgfdRV+MiTkJYAtTxvV12GRZLqBFT1PNK6Yw=="],
 
     "@ethereumjs/util": ["@ethereumjs/util@8.1.0", "", { "dependencies": { "@ethereumjs/rlp": "^4.0.1", "ethereum-cryptography": "^2.0.0", "micro-ftch": "^0.3.1" } }, "sha512-zQ0IqbdX8FZ9aw11vP+dZkKDkS+kgIvQPHnSAXzP9pLu+Rfu3D3XEeLbicvoXJTYnhZiPmsZUxgdzXwNKxRPbA=="],
+
+    "@fontsource-variable/red-hat-display": ["@fontsource-variable/red-hat-display@6.0.1", "", {}, "sha512-9nPvCmAgPGR/Fgl8+VlyrwXcF659o5UcZxYLEK4CUWwWij8WBrIsuCOG4FAlkAU59nkNeZsXVamkc5xBg65iNA=="],
 
     "@gemini-wallet/core": ["@gemini-wallet/core@0.3.2", "", { "dependencies": { "@metamask/rpc-errors": "7.0.2", "eventemitter3": "5.0.1" }, "peerDependencies": { "viem": ">=2.0.0" } }, "sha512-Z4aHi3ECFf5oWYWM3F1rW83GJfB9OvhBYPTmb5q+VyK3uvzvS48lwo+jwh2eOoCRWEuT/crpb9Vwp2QaS5JqgQ=="],
 

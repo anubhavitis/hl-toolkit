@@ -8,6 +8,7 @@
     "test": "bun test"
   },
   "dependencies": {
+    "@fontsource-variable/red-hat-display": "6.0.1",
     "@nktkas/hyperliquid": "0.33.3",
     "@radix-ui/react-dialog": "1.1.2",
     "@radix-ui/react-slot": "1.1.0",

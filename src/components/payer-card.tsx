@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useConnectModal } from "@rainbow-me/rainbowkit";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { LoaderCircle } from "lucide-react";
 import { isAddress, type Address } from "viem";
 import { useAccount } from "wagmi";
+import { Tone } from "@/components/activity";
 import { AddNetworkDialog } from "@/components/add-network-dialog";
+import { AmountBar } from "@/components/amount-bar";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import {
   AccountMode,
   FundingKind,
@@ -31,27 +32,46 @@ import {
   type Purchase,
 } from "@/lib/purchase";
 
+const SECTION = "space-y-6";
+
 const BLOCKED: Partial<Record<AccountMode, string>> = {
   [AccountMode.Missing]: "This address has no Hyperliquid account. Deposit first.",
   [AccountMode.Unsupported]: "Only unified and manual accounts are supported.",
 };
 
+const Balance = ({ label, amount }: { label: string; amount: bigint }) => (
+  <span className="tabular-nums">
+    <span className="text-muted-foreground">{label}</span> <span className="font-medium">${fromMicro(amount)}</span>
+  </span>
+);
+
 function Balances({ state }: { state: AccountState }) {
-  if (state.mode === AccountMode.Unified) return <div className="font-mono">unified · USDC: {fromMicro(state.spot)}</div>;
-  if (state.mode === AccountMode.Manual)
-    return (
-      <div className="font-mono">
-        manual · perps: {fromMicro(state.perps)} · spot: {fromMicro(state.spot)}
-      </div>
-    );
-  return null;
+  if (state.mode !== AccountMode.Unified && state.mode !== AccountMode.Manual) return null;
+  const unified = state.mode === AccountMode.Unified;
+  return (
+    <div className="flex animate-enter flex-wrap justify-between gap-x-4 gap-y-1">
+      <span className="font-medium">{unified ? "Unified account" : "Manual account"}</span>
+      <span className="flex gap-4">
+        {!unified && <Balance label="Perps" amount={state.perps} />}
+        <Balance label={unified ? "USDC" : "Spot"} amount={state.spot} />
+      </span>
+    </div>
+  );
 }
 
-export function PayerCard({ target, log }: { target: string; log: (line: string) => void }) {
+type Result = { text: string; tone: Tone };
+
+type PayerCardProps = {
+  target: string;
+  usd: string;
+  onUsdChange: (usd: string) => void;
+  log: (text: string, tone?: Tone) => void;
+};
+
+export function PayerCard({ target, usd, onUsdChange, log }: PayerCardProps) {
   const { address, connector, isConnected, chainId } = useAccount();
   const { openConnectModal } = useConnectModal();
   const queryClient = useQueryClient();
-  const [usd, setUsd] = useState("10");
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<Purchase>();
   const [canRestore, setCanRestore] = useState(false);
@@ -95,12 +115,13 @@ export function PayerCard({ target, log }: { target: string; log: (line: string)
     answerNetwork.current?.(ok);
   };
 
-  const run = async (label: string, action: () => Promise<string>) => {
+  const run = async (label: string, action: () => Promise<Result>) => {
     setBusy(true);
     try {
-      log(await exclusively(action));
+      const { text, tone } = await exclusively(action);
+      log(text, tone);
     } catch (error) {
-      log(`${label} failed: ${describeError(error)}`);
+      log(`${label} failed: ${describeError(error)}`, Tone.Error);
     } finally {
       setPending(address && loadPending(address));
       await queryClient.invalidateQueries();
@@ -108,11 +129,14 @@ export function PayerCard({ target, log }: { target: string; log: (line: string)
     }
   };
 
-  const submit = async (purchase: Purchase, isResend = false) => {
+  const submit = async (purchase: Purchase, isResend = false): Promise<Result> => {
     const { weight, destination } = purchase.request.action;
     if ((await submitPurchase(purchase, isResend)) === Outcome.Bought)
-      return `Bought ${weight.toLocaleString()} requests for ${destination}.`;
-    return "Hyperliquid did not confirm the purchase. Use Check again before buying more.";
+      return { text: `Bought ${weight.toLocaleString()} requests for ${destination}.`, tone: Tone.Success };
+    return {
+      text: "Hyperliquid did not confirm the purchase. Use Check again before buying more.",
+      tone: Tone.Error,
+    };
   };
 
   const { credits, cost } = quote(usd);
@@ -144,90 +168,74 @@ export function PayerCard({ target, log }: { target: string; log: (line: string)
 
   if (!isConnected || !address)
     return (
-      <Card>
-        <CardHeader>
-          <CardTitle>Payer</CardTitle>
-          <CardDescription>not connected</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Button onClick={() => openConnectModal?.()}>Connect Wallet</Button>
-        </CardContent>
-      </Card>
+      <div className={SECTION}>
+        <AmountBar usd={usd} onChange={onUsdChange}>
+          <Button className="shrink-0" onClick={() => openConnectModal?.()}>
+            Connect to buy
+          </Button>
+        </AmountBar>
+      </div>
     );
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Payer</CardTitle>
-        <CardDescription className="break-all font-mono">{address}</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        {account.isPending && <div className="font-mono">…</div>}
-        {account.isError && <div className="text-destructive">{describeError(account.error)}</div>}
-        {state && <Balances state={state} />}
-        {state && BLOCKED[state.mode] && <div className="text-destructive">{BLOCKED[state.mode]}</div>}
+    <div className={SECTION}>
+      {account.isPending && <div className="h-5 w-40 animate-pulse rounded-full bg-muted" />}
+      {account.isError && <p className="text-destructive">{describeError(account.error)}</p>}
+      {state && <Balances state={state} />}
+      {state && BLOCKED[state.mode] && <p className="text-destructive">{BLOCKED[state.mode]}</p>}
 
-        {pending ? (
-          <div className="space-y-2">
-            <p>
-              A purchase of {pending.request.action.weight.toLocaleString()} requests for{" "}
-              <span className="break-all font-mono">{pending.request.action.destination}</span> is unconfirmed. Dismiss it
-              only after checking the target's credits.
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <Button disabled={busy} onClick={() => run("Check", () => submit(pending, true))}>
-                Check again
-              </Button>
-              <Button
-                variant="outline"
-                disabled={busy}
-                onClick={() => {
-                  clearPending(address);
-                  setPending(undefined);
-                }}
-              >
-                Dismiss
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <>
-            <div className="flex items-center gap-2">
-              <span>USDC</span>
-              <Input
-                className="w-28"
-                inputMode="decimal"
-                aria-label="USDC amount"
-                value={usd}
-                onChange={(e) => setUsd(e.target.value)}
-              />
-              <span className="text-muted-foreground">= {credits.toLocaleString()} requests</span>
-            </div>
-            {short && <div className="text-destructive">Not enough USDC in this account.</div>}
-            <Button disabled={busy || !ready} onClick={buy}>
-              {busy ? "Working…" : `Buy ${credits.toLocaleString()} requests for $${fromMicro(cost)}`}
+      {pending ? (
+        <div className="animate-enter space-y-4">
+          <p>
+            A purchase of {pending.request.action.weight.toLocaleString()} requests for{" "}
+            <span className="break-all font-mono uppercase">{pending.request.action.destination}</span> is unconfirmed.
+            Dismiss it only after checking the target's credits.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button disabled={busy} onClick={() => run("Check", () => submit(pending, true))}>
+              Check again
             </Button>
-          </>
-        )}
-
-        {canRestore && (
-          <div className="flex flex-wrap items-center gap-2">
-            <span>Your wallet is still on the signing network.</span>
             <Button
               variant="outline"
-              onClick={() =>
-                getProvider()
-                  .then(restoreChain)
-                  .then(() => setCanRestore(false))
-                  .catch((error) => log(`Switch back failed: ${describeError(error)}`))
-              }
+              disabled={busy}
+              onClick={() => {
+                clearPending(address);
+                setPending(undefined);
+              }}
             >
-              Switch back
+              Dismiss
             </Button>
           </div>
-        )}
-      </CardContent>
+        </div>
+      ) : (
+        <>
+          <AmountBar usd={usd} onChange={onUsdChange}>
+            <Button className="shrink-0 tabular-nums" disabled={busy || !ready} onClick={buy}>
+              {busy && <LoaderCircle className="mr-2 h-4 w-4 animate-spin" />}
+              {busy ? "Working…" : `Buy ${credits.toLocaleString()} requests`}
+            </Button>
+          </AmountBar>
+          {short && <p className="animate-enter text-destructive">Not enough USDC in this account.</p>}
+        </>
+      )}
+
+      {canRestore && (
+        <div className="flex animate-enter flex-wrap items-center justify-between gap-2">
+          <span>Your wallet is still on the signing network.</span>
+          <Button
+            variant="outline"
+            onClick={() =>
+              getProvider()
+                .then(restoreChain)
+                .then(() => setCanRestore(false))
+                .catch((error) => log(`Switch back failed: ${describeError(error)}`, Tone.Error))
+            }
+          >
+            Switch back
+          </Button>
+        </div>
+      )}
       <AddNetworkDialog open={askNetwork} onReply={replyNetwork} />
-    </Card>
+    </div>
   );
 }
