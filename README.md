@@ -19,9 +19,15 @@ Copy `.env.example` to `.env.local` and set `VITE_WALLETCONNECT_PROJECT_ID` to c
 
 ## Deploy
 
-```
-bun run deploy   # builds and deploys to Cloudflare Workers
-```
+Cloudflare Workers Builds deploys every push to `main`. Settings, under the `hl-toolkit` Worker > Settings > Builds:
+
+| Setting | Value |
+|---|---|
+| Production branch | `main` |
+| Build command | `bun run build` |
+| Deploy command | `bunx wrangler deploy` |
+
+To deploy by hand, run `bun run deploy`.
 
 Serves https://hl-toolkit.anubhav.wtf. Wallets save the `/api/l1-rpc` address permanently, so keep that domain working. The old
 https://hl-toolkit.vercel.app must stay up for wallets that saved its address.
