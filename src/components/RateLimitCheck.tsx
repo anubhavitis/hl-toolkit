@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { isAddress } from "viem";
+import { isAddress, type Address } from "viem";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -12,8 +12,7 @@ export type RateLimit = {
   nRequestsSurplus: number;
 };
 
-export const fetchRateLimit = (user: string) =>
-  info<RateLimit>({ type: "userRateLimit", user });
+export const fetchRateLimit = (user: Address): Promise<RateLimit> => info.userRateLimit({ user });
 
 export function RateLimitStats({ limit }: { limit?: RateLimit }) {
   if (!limit) return <div>…</div>;
@@ -38,6 +37,7 @@ export function RateLimitCheck() {
   const [busy, setBusy] = useState(false);
 
   const check = async () => {
+    if (!isAddress(address)) return;
     setBusy(true);
     setError(undefined);
     try {
@@ -61,7 +61,7 @@ export function RateLimitCheck() {
             placeholder="0x…"
             value={address}
             onChange={(e) => setAddress(e.target.value.trim())}
-            onKeyDown={(e) => e.key === "Enter" && isAddress(address) && check()}
+            onKeyDown={(e) => e.key === "Enter" && check()}
           />
           <Button disabled={busy || !isAddress(address)} onClick={check}>
             Check

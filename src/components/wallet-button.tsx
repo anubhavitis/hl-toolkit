@@ -1,5 +1,7 @@
 import { useState } from "react";
+import { useConnectModal } from "@rainbow-me/rainbowkit";
 import { Check, Copy, Wallet } from "lucide-react";
+import { useAccount, useConnections, useDisconnect } from "wagmi";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -9,49 +11,20 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { useWallet } from "@/lib/wallet-context";
 
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 
-function WalletList() {
-  const { wallets, connect, connecting } = useWallet();
-
-  if (wallets.length > 0)
-    return (
-      <div className="grid gap-2">
-        {wallets.map((w) => (
-          <Button
-            key={w.info.uuid}
-            variant="outline"
-            className="justify-start"
-            disabled={connecting}
-            onClick={() => connect(w.provider, w.info.name)}
-          >
-            <img src={w.info.icon} alt="" className="mr-2 h-4 w-4" />
-            {w.info.name}
-          </Button>
-        ))}
-      </div>
-    );
-
-  if (window.ethereum)
-    return (
-      <Button
-        variant="outline"
-        className="justify-start"
-        disabled={connecting}
-        onClick={() => connect(window.ethereum, "injected")}
-      >
-        <Wallet className="mr-2 h-4 w-4" />
-        Browser wallet
-      </Button>
-    );
-
-  return <p className="text-sm text-muted-foreground">No wallet detected</p>;
+// Disconnecting only the current wallet would make wagmi switch to another connected one.
+function useDisconnectAll() {
+  const connections = useConnections();
+  const { disconnectAsync } = useDisconnect();
+  return async () => {
+    for (const { connector } of connections) await disconnectAsync({ connector }).catch(() => {});
+  };
 }
 
-function AccountDetails({ account }: { account: string }) {
-  const { disconnect, setDialogOpen } = useWallet();
+function AccountDetails({ account, onClose }: { account: string; onClose: () => void }) {
+  const disconnectAll = useDisconnectAll();
   const [copied, setCopied] = useState(false);
 
   const copy = async () => {
@@ -74,9 +47,9 @@ function AccountDetails({ account }: { account: string }) {
         </Button>
         <Button
           variant="outline"
-          onClick={() => {
-            disconnect();
-            setDialogOpen(false);
+          onClick={async () => {
+            onClose();
+            await disconnectAll();
           }}
         >
           Disconnect
@@ -87,40 +60,39 @@ function AccountDetails({ account }: { account: string }) {
 }
 
 export function WalletButton() {
-  const { account, dialogOpen, setDialogOpen } = useWallet();
+  const { address, isConnected } = useAccount();
+  const { openConnectModal } = useConnectModal();
+  const [open, setOpen] = useState(false);
+
+  if (!isConnected || !address)
+    return (
+      <Button
+        variant="outline"
+        className="min-w-0 rounded-full shadow-none"
+        onClick={() => openConnectModal?.()}
+      >
+        <Wallet className="mr-2 h-4 w-4 shrink-0" />
+        <span className="truncate">
+          Connect<span className="hidden sm:inline"> wallet</span>
+        </span>
+      </Button>
+    );
 
   return (
-    <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-      {account ? (
-        <Button
-          variant="outline"
-          className="min-w-0 rounded-full font-mono shadow-none"
-          onClick={() => setDialogOpen(true)}
-        >
-          <span className="truncate">{short(account)}</span>
-        </Button>
-      ) : (
-        <Button
-          variant="outline"
-          className="min-w-0 rounded-full shadow-none"
-          onClick={() => setDialogOpen(true)}
-        >
-          <Wallet className="mr-2 h-4 w-4 shrink-0" />
-          <span className="truncate">
-            Connect<span className="hidden sm:inline"> wallet</span>
-          </span>
-        </Button>
-      )}
+    <Dialog open={open} onOpenChange={setOpen}>
+      <Button
+        variant="outline"
+        className="min-w-0 rounded-full font-mono shadow-none"
+        onClick={() => setOpen(true)}
+      >
+        <span className="truncate">{short(address)}</span>
+      </Button>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{account ? "Connected" : "Connect wallet"}</DialogTitle>
-          <DialogDescription>
-            {account
-              ? "Your connected address."
-              : "Choose a wallet to connect."}
-          </DialogDescription>
+          <DialogTitle>Connected</DialogTitle>
+          <DialogDescription>Your connected address.</DialogDescription>
         </DialogHeader>
-        {account ? <AccountDetails account={account} /> : <WalletList />}
+        <AccountDetails account={address} onClose={() => setOpen(false)} />
       </DialogContent>
     </Dialog>
   );
